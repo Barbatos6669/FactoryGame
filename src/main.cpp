@@ -474,6 +474,33 @@ void updateWorld(
     window.setView(view);
 }
 
+struct ClipboardPreview
+{
+    ClipboardHint hint;
+    const TilePatch* patch = nullptr;
+};
+
+static ClipboardPreview getClipboardPreview(
+    const sf::RenderWindow& window,
+    const Grid& grid,
+    const MapEditor& editor,
+    bool hasEditArea,
+    std::optional<sf::Vector2i> hoveredCell,
+    sf::Vector2i mousePixels)
+{
+    if (editor.isCopyingRectangle())
+        return {ClipboardHint::Selecting};
+    if (hasEditArea || editor.isDragging() || !hoveredCell || !window.hasFocus() ||
+        !insideWindow(mousePixels, window.getSize()) || !controlHeld())
+        return {ClipboardHint::Hidden};
+
+    const auto& patch = editor.getClipboard();
+    if (patch.tiles.empty())
+        return {ClipboardHint::Empty};
+
+    return {patch.fits(*hoveredCell, grid.size) ? ClipboardHint::Ready : ClipboardHint::OutsideGrid, &patch};
+}
+
 void drawFrame(
     sf::RenderWindow& window,
     const Grid& grid,
@@ -490,22 +517,8 @@ void drawFrame(
     window.clear();
     const auto& selectedAsset = editor.getSelectedAsset();
     const auto editArea = editor.rectangleBounds();
-    const auto& patch = editor.getClipboard();
-    ClipboardHint clipboard = ClipboardHint::Hidden;
-    const TilePatch* pastePreview = nullptr;
-    if (editor.isCopyingRectangle())
-        clipboard = ClipboardHint::Selecting;
-    else if (!editArea && !editor.isDragging() && hoveredCell && window.hasFocus() &&
-             insideWindow(mousePixels, window.getSize()) && controlHeld())
-    {
-        if (patch.tiles.empty())
-            clipboard = ClipboardHint::Empty;
-        else
-        {
-            pastePreview = &patch;
-            clipboard = patch.fits(*hoveredCell, grid.size) ? ClipboardHint::Ready : ClipboardHint::OutsideGrid;
-        }
-    }
+    const auto [clipboard, pastePreview] = getClipboardPreview(window, grid, editor, editArea.has_value(),
+                                                            hoveredCell, mousePixels);
     drawIsometricMap(window, grid, editor.getTiles(), art, engineer, debug.isGridVisible(), hoveredCell,
                      &library.assets, clipboard == ClipboardHint::Hidden ? &selectedAsset : nullptr,
                      editor.getTool(), editArea, editor.isCopyingRectangle(), pastePreview);
