@@ -419,6 +419,10 @@ EditorCommand editorCommandForKey(const sf::Event::KeyPressed& key)
         if (key.code == Key::Y && !key.shift)
             return Command::Redo;
     }
+    // A system or unrecognized modifier chord should not run a bare editor shortcut.
+    if (key.control || key.alt || key.system)
+        return Command::Canvas;
+
     return editorCommandForKey(key.code);
 }
 
